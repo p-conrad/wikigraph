@@ -1,0 +1,10 @@
+[project]
+name = "wikigraph"
+version = "0.1.0"
+description = "A python tool to visualize the Wikipedia graph from a given starting point"
+readme = "README.md"
+requires-python = ">=3.14"
+dependencies = [
+    "networkx>=3.6.1",
+    "requests>=2.34.2",
+]
