@@ -5,6 +5,7 @@ description = "A python tool to visualize the Wikipedia graph from a given start
 readme = "README.md"
 requires-python = ">=3.14"
 dependencies = [
+    "matplotlib>=3.10.9",
     "networkx>=3.6.1",
     "requests>=2.34.2",
 ]
