@@ -2,6 +2,7 @@
 name = "wikigraph"
 version = "0.1.0"
 description = "A python tool to visualize the Wikipedia graph from a given starting point"
+license = "MIT"
 readme = "README.md"
 requires-python = ">=3.14"
 dependencies = [
