@@ -1,5 +1,5 @@
 """
-Enthält Funktionen zur Darstellung und Aufbau des Wikpedia-Graphen.
+Contains functions for representing and building the Wikipedia graph.
 """
 
 import queue
@@ -9,65 +9,64 @@ from download import get_connected_articles, DownloadThread
 
 
 class WikiGraph:
-    """Die Klasse, die den Wikipedia-Graphen darstellt."""
+    """The class that represents the Wikipedia graph."""
 
     def __init__(self, startURL, maxNodes, maxDepth):
         """
-        Initialisiert den Graphen mit einer Start-URL.
-        Ausgehend von dieser werden zunächst alle verbundenen Artikel gesucht
-        und die Verbindungen dem Graph hinzugefügt. Zusätzlich wird der Name des
-        Ursprungs gespeichert.
+        Initializes the graph with a start URL.
+        Starting from it, all connected articles are first searched
+        and the connections are added to the graph. In addition, the name of the
+        origin is stored.
         """
-        # Der Wiki-Graph wird als Adjazenzliste gespeichert, wobei ein Knoten durch
-        # den Titel des Artikels identifiziert wird. Bei der Liste handelt es sich um
-        # ein Dictionary, dessen Schlüssel die Knoten und Werte Mengen der mit diesem
-        # Knoten verbundenen Artikel sind. Der Graph ist gerichtet, da die Verlinkung
-        # nur in eine Richtung erfolgt.
+        # The wiki graph is stored as an adjacency list, where a node is identified
+        # by the title of the article. The list is a dictionary whose keys are the
+        # nodes and whose values are sets of the articles connected to that node.
+        # The graph is directed because linking only happens in one direction.
         self.graph = dict()
-        # Weiterhin speichern wir eine Menge der bereits abgearbeiteten Artikel, um
-        # mehrfache Verarbeitungen zu vermeiden.
+        # We also store a set of the articles that have already been processed in
+        # order to avoid processing them more than once.
         self._finishedNodes = set()
-        # Die noch nicht besuchten Artikel werden in einer Warteschlange gespeichert
-        # und dort der Reihe nach abgearbeitet.
+        # The articles not yet visited are stored in a queue
+        # and processed there one after another.
         self._openRefs = queue.Queue()
 
-        # die Limits abspeichern
+        # Store the limits.
         self.maxNodes = maxNodes
         self.maxDepth = maxDepth
 
-        # Den Namen des ersten Artikels sowie die damit verbundenen Artikel abrufen,
-        # die Verbindungen in den Graphen einfügen und die verbundenen Artikel zur
-        # Warteschlange hinzufügen
+        # Retrieve the name of the first article and the articles connected to it,
+        # insert the connections into the graph, and add the connected articles to
+        # the queue.
         firstSource, firstTargets = get_connected_articles(startURL, 0)
         self.insert(firstSource, firstTargets)
         self.origin = firstSource
         self.enqueue_articles(firstTargets)
 
-        # Den Graphen erweitern, solange das Limit noch nicht erreicht oder 
-        # überschritten wurde. Sollte die Liste der noch offenen Artikel leer sein,
-        # gibt es keine Artikel mehr, die die maximale Distanz nicht überschreiten,
-        # sodass wir an dieser Stelle ebenfalls fertig sind.
+        # Extend the graph as long as the limit has not yet been reached or
+        # exceeded. If the list of still-open articles is empty, then there are no
+        # more articles left that do not exceed the maximum distance, so we are
+        # also finished at this point.
         while not self.is_full() and not self._openRefs.empty():
             self.explore()
 
-        # Den Breitensuchbaum erzeugen und abspeichern
+        # Create and store the breadth-first search tree.
         self.bfsTree = self.breadth_first_search()
 
     @property
     def nodeCount(self):
-        """Gibt die Menge der im Graphen enthaltenen Knoten zurück."""
+        """Returns the number of nodes contained in the graph."""
         return len(self.graph)
 
     @property
     def edgeCount(self):
-        """Gibt die Menge der im Graphen enthaltenen Kanten zurück."""
+        """Returns the number of edges contained in the graph."""
         return reduce(lambda acc, key: acc + len(self.graph[key]), self.graph, 0)
 
     @property
     def maxOutDegree(self):
-        """Gibt Name und Grad des Knotens mit dem maximalen Ausgangsgrad zurück."""
+        """Returns the name and degree of the node with the maximum out-degree."""
         resultDegree = 0
-        # Alle Knoten durchlaufen und den mit der längsten Adjazenzliste zurückgeben
+        # Iterate over all nodes and return the one with the longest adjacency list.
         for node in self.graph:
             if len(self.graph[node]) > resultDegree:
                 resultDegree = len(self.graph[node])
@@ -76,9 +75,9 @@ class WikiGraph:
 
     @property
     def maxInDegree(self):
-        """Gibt Name und Grad des Knotens mit dem maximalen Eingangsgrad zurück."""
-        # Adjazenliste aller Knoten durchlaufen und für jedes Auftreten eines Knotens
-        # in einer Liste den Wert für diesen Knoten hochzählen
+        """Returns the name and degree of the node with the maximum in-degree."""
+        # Iterate over the adjacency list of all nodes and increment the value for
+        # each occurrence of a node in a list.
         inDegrees = {node: 0 for node in self.graph}
         for start in self.graph:
             for end in self.graph[start]:
@@ -88,71 +87,72 @@ class WikiGraph:
 
     @property
     def density(self):
-        """Gibt die Dichte des Graphen zurück."""
+        """Returns the density of the graph."""
         return self.edgeCount / (self.nodeCount * (self.nodeCount - 1))
 
     def is_full(self):
-        """Ermittelt, ob die maximale Anzahl an Knoten bereits erreicht wurde."""
+        """Determines whether the maximum number of nodes has already been reached."""
         return self.nodeCount >= self.maxNodes
 
     def insert(self, source, targets):
         """
-        Fügt eine Menge von Verbindungen zu einem Graphen hinzu.
-        Dabei ist 'source' der Name des Artikels, von dem die Verbindung ausgeht,
-        und 'targets' die Liste der damit verbundenen Artikel als WikiRef-Objekte.
+        Adds a set of connections to a graph.
+        Here, 'source' is the name of the article from which the connection
+        originates, and 'targets' is the list of connected articles as WikiRef
+        objects.
         """
-        # Falls der Artikel noch nicht als Knoten im Graphen existiert,
-        # fügen wir diesen zunächst als Schlüssel mit einer leeren Adjazenzliste ein.
-        # Ist der Graph bereits voll, brechen wir ab. Die gefundenen Verbindungen
-        # gehen in diesem Fall unwiderruflich verloren.
+        # If the article does not yet exist as a node in the graph,
+        # we first insert it as a key with an empty adjacency list.
+        # If the graph is already full, we stop. In that case, the found
+        # connections are lost permanently.
         if source not in self.graph:
             if self.is_full():
                 return
             self.graph[source] = set()
 
         for t in targets:
-            # Das gleiche auch für die verbundenen Artikel.
-            # Ist der Graph voll, beschränken wir uns auf das Hinzufügen
-            # von Verbindungen zwischen bereits vorhandenen Knoten.
+            # The same also applies to the connected articles.
+            # If the graph is full, we limit ourselves to adding
+            # connections between nodes that already exist.
             if t.name not in self.graph:
                 if self.is_full():
                     continue
                 self.graph[t.name] = set()
 
-            # Verbindung zum Graphen hinzufügen
+            # Add the connection to the graph.
             self.graph[source].add(t.name)
 
-        # Den aktuellen Artikel als abgearbeitet markieren
+        # Mark the current article as processed.
         self._finishedNodes.add(source)
 
     def enqueue_articles(self, refs):
-        """Fügt noch nicht abgearbeitete Artikel der Queue hinzu."""
+        """Adds articles not yet processed to the queue."""
         for ref in refs:
             self._openRefs.put(ref)
 
     def explore(self):
         """
-        Erkundet weitere verbundene Artikel und fügt diese dem Graphen hinzu,
-        sofern die Obergrenze an Knoten noch nicht erreicht ist.
+        Explores further connected articles and adds them to the graph,
+        provided the upper limit on nodes has not yet been reached.
         """
         if self.is_full():
-            print("Maximallimit an Knoten wurde bereits überschritten.")
+            print("The maximum node limit has already been exceeded.")
             return
 
-        # Wir schätzen ganz grob ab, wie viele Threads wir maximal brauchen werden,
-        # indem wir die Anzahl der noch verfügbaren Knoten durch die geschätzte
-        # erwartete Anzahl an Verlinkungen pro Seite teilen.
-        # Da der limitierende Faktor für die Verarbeitung der Download des Artikels
-        # ist, können wir mit der Obergrenze an Threads großzügig sein, um die zur
-        # Verfügung stehende Bandbreite gut zu nutzen.
+        # We estimate very roughly how many threads we will need at most by
+        # dividing the number of still-available nodes by the estimated expected
+        # number of links per page.
+        # Since the limiting factor for processing is downloading the article,
+        # we can be generous with the upper bound on threads to make good use of
+        # the available bandwidth.
         freeNodes = self.maxNodes - self.nodeCount
         maxThreads = min(max(1, freeNodes // 200), 100)
         threads = []
 
         while len(threads) < maxThreads and not self._openRefs.empty():
             ref = self._openRefs.get()
-            # Eine Referenz suchen, die noch nicht abgearbeitet ist
-            # und die Maximaldistanz nicht überschreitet.
+            # Look for a reference that has not yet been processed
+            # and does not exceed the maximum distance.
             if ref.name in self._finishedNodes or ref.distance >= self.maxDepth:
                 continue
 
@@ -166,30 +166,30 @@ class WikiGraph:
             self.insert(t.source, t.targets)
 
     def print_neighbors(self):
-        """Gibt alle Nachbarn eines Knotens aus."""
-        name = input("Name des Knotens: ")
+        """Prints all neighbors of a node."""
+        name = input("Name of the node: ")
         if name not in self.graph:
-            print("Knoten nicht vorhanden.")
+            print("Node not found.")
             return
         neighbors = ", ".join(x for x in self.graph[name])
         if not neighbors:
-            print("Keine Nachbarn gefunden.")
+            print("No neighbors found.")
         else:
-            print("Nachbarn: " + neighbors)
+            print("Neighbors: " + neighbors)
 
     def print(self):
         """
-        Gibt den Graphen in Textform aus. Zur Erhöhung der Lesbarkeit werden
-        nur die Knoten ausgegeben, von denen aus weitere erreichbar sind.
+        Prints the graph in text form. To improve readability,
+        only the nodes from which others can be reached are printed.
         """
         for node in self.graph:
-            # Alle verbundenen Knoten zu einem String zusammenfügen
+            # Join all connected nodes into a single string.
             connections = ", ".join(self.get_neighbors(node))
             if not connections:
                 continue
 
-            # Mittels textwrap eine Liste schön formatierter Strings
-            # erzeugen und ausgeben
+            # Generate and print a list of nicely formatted strings
+            # by means of textwrap.
             lines = textwrap.wrap(
                 node + " -> " + connections,
                 initial_indent="",
@@ -201,59 +201,59 @@ class WikiGraph:
 
     def print_statistics(self):
         """
-        Gibt einige Statistiken zum Graphen aus:
-        Anzahl der Knoten und Kanten, Knoten mit maximalen Eingangs- und Ausgangsgrad
-        und die Dichte des Graphen
+        Prints some statistics about the graph:
+        the number of nodes and edges, the nodes with maximum in-degree and
+        out-degree, and the density of the graph.
         """
         maxInName, maxInDeg = self.maxInDegree
         maxOutName, maxOutDeg = self.maxOutDegree
-        print(f"Anzahl der Knoten: {self.nodeCount}")
-        print(f"Anzahl der Kanten: {self.edgeCount}")
-        print("Knoten mit dem maximalen Eingangsgrad: ", end="")
-        print(f"'{maxInName}' mit {maxInDeg} Verbindungen")
-        print("Knoten mit dem maximalen Ausgangsgrad: ", end="")
-        print(f"'{maxOutName}' mit {maxOutDeg} Verbindungen")
-        print(f"Dichte des Graphen: {self.density}")
+        print(f"Number of nodes: {self.nodeCount}")
+        print(f"Number of edges: {self.edgeCount}")
+        print("Node with the maximum in-degree: ", end="")
+        print(f"'{maxInName}' with {maxInDeg} connections")
+        print("Node with the maximum out-degree: ", end="")
+        print(f"'{maxOutName}' with {maxOutDeg} connections")
+        print(f"Density of the graph: {self.density}")
 
     def print_path(self):
-        """Gibt den Pfad vom Ursprung zu einem gegebenen Knoten aus."""
-        name = input("Name des Knotens: ")
+        """Prints the path from the origin to a given node."""
+        name = input("Name of the node: ")
         if name not in self.graph:
-            print("Knoten nicht vorhanden.")
+            print("Node not found.")
             return
 
-        # Aus dem Breitensuchbaum zunächst den Eintrag für den gegebenen Knoten
-        # suchen und die Distanz merken
+        # First find the entry for the given node in the breadth-first search tree
+        # and store the distance.
         treeEntry = self.bfsTree[name]
         distance = treeEntry["distance"]
 
-        # Sämtliche Elternknoten besuchen und diese zum Pfad hinzufügen.
+        # Visit all parent nodes and add them to the path.
         path = name
         currentEntry = treeEntry
         while currentEntry["parent"]:
             path = currentEntry["parent"] + " -> " + path
             currentEntry = self.bfsTree[currentEntry["parent"]]
 
-        print(f"Distanz zum Ursprung: {distance}")
-        print(f"Pfad: {path}")
+        print(f"Distance to the origin: {distance}")
+        print(f"Path: {path}")
 
     def get_neighbors(self, name):
-        """Gibt die Nachbarn eines Knotens zurück."""
+        """Returns the neighbors of a node."""
         if name not in self.graph:
-            raise ValueError(f"Der Knoten {name} ist nicht vorhanden.")
+            raise ValueError(f"The node {name} was not found.")
         return self.graph[name]
 
     def convert_to_nx(self):
         """
-        Konvertiert den Graphen zu einem NetworkX-Graphen,
-        der zur Visualisierung verwendet werden kann.
+        Converts the graph to a NetworkX graph
+        that can be used for visualization.
         """
-        # In diesem Fall machen wir den Import lokal, damit im Zweifelsfall der Rest
-        # des Programms trotzdem noch funktioniert.
+        # In this case, we perform the import locally so that, if necessary, the
+        # rest of the program can still work.
         try:
             import networkx as nx
         except ModuleNotFoundError:
-            print("NetworkX scheint nicht installiert zu sein.")
+            print("NetworkX does not appear to be installed.")
             return None
 
         nxGraph = nx.DiGraph()
@@ -266,22 +266,22 @@ class WikiGraph:
 
     def breadth_first_search(self):
         """
-        Führt eine Breitensuche auf dem Graphen durch
-        und erzeugt einen Breitensuchbaum.
+        Performs a breadth-first search on the graph
+        and creates a breadth-first search tree.
         """
-        # Initialisierung: alle Knoten als unentdeckt und ohne Vater/Distanz markieren
+        # Initialization: mark all nodes as undiscovered and without parent/distance.
         tree = {
             name: {"discovered": False, "distance": -1, "parent": None}
             for name in self.graph
         }
-        # Ursprung des Graphen einreihen und die Distanz auf 0 setzen
+        # Enqueue the origin of the graph and set the distance to 0.
         tree[self.origin]["distance"] = 0
         q = queue.Queue()
         q.put(self.origin)
 
-        # Beginnen vom Ursprung aus alle noch nicht entdeckten benachbarten
-        # Knoten besuchen, die Distanz sowie den Vater setzen und alle benachbarten
-        # Knoten der Warteschlange hinzufügen.
+        # Starting from the origin, visit all adjacent nodes that have not yet been
+        # discovered, set the distance and the parent, and add all adjacent nodes
+        # to the queue.
         while not q.empty():
             current = q.get()
             for neighbor in self.get_neighbors(current):

@@ -1,6 +1,6 @@
 """
-Enthält die notwendigen Funktionen, um einen Wikipedia-Artikel herunterzuladen,
-weiterzuverarbeiten und die relevanten Links daraus zu extrahieren.
+Contains the necessary functions to download a Wikipedia article,
+process it further, and extract the relevant links from it.
 """
 
 from collections import namedtuple
@@ -10,20 +10,20 @@ import re
 import sys
 import requests
 
-# Wikipedia-Referenz mit Artikelname, zugehörigen Link sowie der Distanz zum Ursprung.
-# Der Name kann verwendet werden, um die Verbindung dem Graphen hizuzufügen,
-# während mittels des Links nach weiteren Verbindungen gesucht werden kann.
+# Wikipedia reference with article name, associated link, and the distance to the
+# origin. The name can be used to add the connection to the graph, while the link
+# can be used to search for further connections.
 WikiRef = namedtuple("WikiRef", "name url distance")
 
 
 def fix_html(html):
     """
-    Ersetzt Sonderzeichen wie '&auml;' in einem HTML-String und filtert Skripte heraus.
-    Die Auswahl beschränkt sich auf die Symbole, die von ElementTree als
-    ungültige Syntax betrachtet werden (v.a. Umlaute und einige Steuerzeichen).
-    Die 'unescape'-Methode aus dem 'html'-Modul hat eine ähnliche Funktion,
-    allerdings ersetzt sie auch Sonderzeichen z.B. in Links, was vom
-    ElementTree wiederum auch als ungültige Syntax betrachtet wird.
+    Replaces special characters such as '&auml;' in an HTML string and filters out
+    scripts. The selection is limited to the symbols that ElementTree considers
+    invalid syntax (especially umlauts and some control characters).
+    The 'unescape' method from the 'html' module has a similar function,
+    but it also replaces special characters, for example in links, which in turn
+    are also considered invalid syntax by ElementTree.
     """
     unescaped = (
         html.replace("&auml;", "ä")
@@ -36,72 +36,72 @@ def fix_html(html):
         .replace("&lrm;", "")
         .replace("&rlm;", "")
     )
-    # Zum Schluss entfernen wir noch die <script>-Tags heraus.
-    # Die <script>-Tags sind Minenfelder, da sie nicht selten Symbole enthalten,
-    # die dem ElementTree nicht bekommen (z.B. '&'-Zeichen in Strings).
+    # Finally, we also remove the <script> tags.
+    # The <script> tags are minefields because they often contain symbols that
+    # ElementTree does not handle well, for example '&' characters in strings.
     return re.sub(r"<script.*?</script>", "", unescaped, re.MULTILINE)
 
 
 def is_valid_article(title, href):
     """
-    Bestimmt, ob ein gegebener Artikel mit Namen und Link ein gültiger Artikel ist.
-    Kategorien und andere Wikipedia-Sonderseiten werden hierbei ausgeschlossen.
+    Determines whether a given article with a name and link is a valid article.
+    Categories and other Wikipedia special pages are excluded here.
     """
     return (
         title is not None
-        and not title.startswith("Kategorie:")
-        and not title.startswith("Spezial:")
+        and not title.startswith("Category:")
+        and not title.startswith("Special:")
         and not title.startswith("Wikipedia:")
-        and not title.startswith("Benutzer:")
-        and not title.startswith("Hilfe:")
-        and not title.startswith("Vorlage:")
+        and not title.startswith("User:")
+        and not title.startswith("Help:")
+        and not title.startswith("Template:")
         and href is not None
         and href.startswith("/wiki/")
-        and "Datei:" not in href
+        and "File:" not in href
     )
 
 
 def get_connected_articles(url, currentDistance=0):
     """
-    Lädt eine Wikipedia-Seite herunter und extrahiert daraus alle Links zu weiteren
-    Artikeln. Gibt den Namen des abgerufenen Artikels und eine Menge der erreichbaren
-    Artikel als WikiRef-Objekte zurück.
+    Downloads a Wikipedia page and extracts all links to further
+    articles from it. Returns the name of the retrieved article and a set of the
+    reachable articles as WikiRef objects.
     """
-    # Den Artikel herunterladen und dabei auf Fehler überprüfen.
+    # Download the article and check for errors.
     req = requests.get(url, timeout=2)
     if req.status_code != 200:
         raise RuntimeError(
-            f"Konnte folgende URL nicht herunterladen:\n{url}\n"
-            + f"HTTP-Statuscode: {req.status_code}"
+            f"Could not download the following URL:\n{url}\n"
+            + f"HTTP status code: {req.status_code}"
         )
 
-    # Wir benutzen den ElementTree, um uns die Suche nach Tags im heruntergeladenen
-    # HTML-Dokument zu erleichtern. Hierzu 'reparieren' wir zunächst den Text
-    # und erzeugen daraus schließlich die ElementTree-Instanz.
+    # We use ElementTree to make it easier to search for tags in the downloaded
+    # HTML document. To do so, we first 'repair' the text and then create the
+    # ElementTree instance from it.
     try:
         fixed_text = fix_html(req.text)
         body = ET.fromstring(fixed_text).find("body")
     except ET.ParseError as e:
-        # Sollte sich ElementTree beschweren, speichern wir die problematische Seite
-        # und geben den Fehler aus, damit wir die fehlerhafte Stelle prüfen können.
+        # If ElementTree complains, we store the problematic page
+        # and print the error so that we can inspect the faulty location.
         with open("debugfile.html", "w") as outfile:
             outfile.write(fixed_text)
         print(str(e))
         sys.exit(1)
 
-    # Das <div> mit dem Inhalt des Artikels suchen, damit wir eine ganze Reihe
-    # unnötiger Links schon gleich ausschließen können
-    # Dieses <div> ist ein direktes Kind von <body> und hat die ID "content".
+    # Find the <div> with the article content so that we can exclude a whole range
+    # of unnecessary links right away.
+    # This <div> is a direct child of <body> and has the ID "content".
     divs = iter(body.findall("div"))
     while True:
         content = next(divs)
         if content.get("id") == "content":
             break
 
-    # Den Seitentitel herausfiltern
+    # Extract the page title.
     currentTitle = content.find("h1").text
 
-    # Die relevanten Links suchen
+    # Search for the relevant links.
     refs = set()
     for link in content.iter("a"):
         href = link.get("href")
@@ -110,13 +110,13 @@ def get_connected_articles(url, currentDistance=0):
         if not is_valid_article(title, href):
             continue
 
-        refs.add(WikiRef(title, "https://de.wikipedia.org" + href, currentDistance + 1))
+        refs.add(WikiRef(title, "https://en.wikipedia.org" + href, currentDistance + 1))
 
     return currentTitle, refs
 
 
 class DownloadThread(Thread):
-    """Ein Thread, um parallel mehrere Artikel herunterzuladen und zu verarbeiten."""
+    """A thread to download and process several articles in parallel."""
 
     def __init__(self, url, distance):
         Thread.__init__(self)
